@@ -38,16 +38,35 @@ export interface ListParams {
  * unparseable `cursor` is treated as absent (first page) rather than
  * erroring — the worst case is the client re-reads from the top.
  */
-export function parseListParams(request: Request): ListParams {
+export function parseListParams(
+  request: Request,
+  options?: { defaultLimit?: number; maxLimit?: number }
+): ListParams {
   const url = new URL(request.url);
+  const defaultLimit = options?.defaultLimit ?? DEFAULT_LIMIT;
+  const maxLimit = options?.maxLimit ?? MAX_LIMIT;
 
   const rawLimit = Number(url.searchParams.get('limit'));
   const limit =
     Number.isFinite(rawLimit) && rawLimit > 0
-      ? Math.max(1, Math.min(Math.floor(rawLimit), MAX_LIMIT))
-      : DEFAULT_LIMIT;
+      ? Math.max(1, Math.min(Math.floor(rawLimit), maxLimit))
+      : defaultLimit;
 
   return { limit, cursor: decodeCursor(url.searchParams.get('cursor')) };
+}
+
+/**
+ * Parse `?order=asc|desc`. Returns `null` when an invalid non-empty value is
+ * supplied so routes can return a clear `400 bad_request`.
+ */
+export function parseSortOrder(
+  raw: string | null,
+  fallback: 'asc' | 'desc' = 'desc'
+): 'asc' | 'desc' | null {
+  if (raw === null || raw === '') return fallback;
+  const normalized = raw.trim().toLowerCase();
+  if (normalized === 'asc' || normalized === 'desc') return normalized;
+  return null;
 }
 
 /** Encode a row's `(created_at, id)` into an opaque cursor string. */
@@ -111,9 +130,13 @@ export function decodeCursor(value: string | null): Cursor | null {
  *   const f = keysetFilter(cursor)
  *   if (f) q = q.or(f)
  */
-export function keysetFilter(cursor: Cursor | null): string | null {
+export function keysetFilter(
+  cursor: Cursor | null,
+  direction: 'asc' | 'desc' = 'desc'
+): string | null {
   if (!cursor) return null;
-  return `created_at.lt.${cursor.createdAt},and(created_at.eq.${cursor.createdAt},id.lt.${cursor.id})`;
+  const op = direction === 'asc' ? 'gt' : 'lt';
+  return `created_at.${op}.${cursor.createdAt},and(created_at.eq.${cursor.createdAt},id.${op}.${cursor.id})`;
 }
 
 /**

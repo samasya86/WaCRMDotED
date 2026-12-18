@@ -24,15 +24,22 @@ import {
   addContactTags,
   getContactById,
   resolveAuditUserId,
+  normalizeLookupPhone,
   ContactError,
   contactSearchFilter,
 } from '@/lib/api/v1/contacts';
+import { phoneVariants } from '@/lib/whatsapp/phone-utils';
 
 export async function GET(request: Request) {
   try {
     const ctx = await requireApiKey(request, 'contacts:read');
     const { limit, cursor } = parseListParams(request);
     const url = new URL(request.url);
+    const rawPhone = url.searchParams.get('phone');
+    const phoneVariantList =
+      rawPhone !== null && rawPhone.trim() !== ''
+        ? phoneVariants(normalizeLookupPhone(rawPhone))
+        : null;
     const searchFilter = contactSearchFilter(url.searchParams.get('search') ?? '');
     const tag = url.searchParams.get('tag');
     if (tag && !isUuid(tag)) {
@@ -53,6 +60,10 @@ export async function GET(request: Request) {
       .from('contacts')
       .select(selectClause)
       .eq('account_id', ctx.accountId);
+
+    if (phoneVariantList) {
+      query = query.in('phone_normalized', phoneVariantList);
+    }
 
     if (searchFilter) {
       query = query.or(searchFilter);
@@ -88,6 +99,13 @@ export async function GET(request: Request) {
       nextCursor
     );
   } catch (err) {
+    if (err instanceof ContactError) {
+      return fail(
+        err.status === 400 ? 'bad_request' : 'internal',
+        err.message,
+        err.status
+      );
+    }
     return toApiErrorResponse(err);
   }
 }

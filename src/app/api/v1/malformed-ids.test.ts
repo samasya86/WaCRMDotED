@@ -11,13 +11,22 @@ vi.mock('@/lib/auth/api-context', () => ({
   })),
 }));
 
-import { GET as getConversation } from './conversations/[id]/route';
+import {
+  GET as getConversation,
+  PATCH as patchConversation,
+} from './conversations/[id]/route';
+import { GET as getConversationMessages } from './conversations/[id]/messages/route';
 import { GET as getBroadcast } from './broadcasts/[id]/route';
 import {
   GET as getWebhook,
   PATCH as patchWebhook,
   DELETE as deleteWebhook,
 } from './webhooks/[id]/route';
+import { GET as getDeal, PATCH as patchDeal } from './deals/[id]/route';
+import {
+  GET as getContactNotes,
+  POST as postContactNote,
+} from './contacts/[id]/notes/route';
 
 const params = { params: Promise.resolve({ id: 'not-a-uuid' }) };
 
@@ -31,6 +40,21 @@ function req(method = 'GET', body?: unknown) {
 describe('v1 [id] routes with a non-UUID id', () => {
   it.each([
     ['GET conversations/{id}', () => getConversation(req(), params)],
+    [
+      'PATCH conversations/{id}',
+      () => patchConversation(req('PATCH', { status: 'open' }), params),
+    ],
+    [
+      'GET conversations/{id}/messages',
+      () => getConversationMessages(req(), params),
+    ],
+    ['GET deals/{id}', () => getDeal(req(), params)],
+    ['PATCH deals/{id}', () => patchDeal(req('PATCH', { status: 'won' }), params)],
+    ['GET contacts/{id}/notes', () => getContactNotes(req(), params)],
+    [
+      'POST contacts/{id}/notes',
+      () => postContactNote(req('POST', { note_text: 'hi' }), params),
+    ],
     ['GET broadcasts/{id}', () => getBroadcast(req(), params)],
     ['GET webhooks/{id}', () => getWebhook(req(), params)],
     [

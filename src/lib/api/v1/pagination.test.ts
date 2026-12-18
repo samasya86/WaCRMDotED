@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   parseListParams,
+  parseSortOrder,
   encodeCursor,
   decodeCursor,
   keysetFilter,
@@ -129,6 +130,23 @@ describe('keysetFilter', () => {
     expect(keysetFilter({ createdAt: '2026-01-01T00:00:00Z', id: 'x' })).toBe(
       'created_at.lt.2026-01-01T00:00:00Z,and(created_at.eq.2026-01-01T00:00:00Z,id.lt.x)'
     );
+  });
+
+  it('walks forward when direction is asc (newer, or same-ts larger id)', () => {
+    expect(
+      keysetFilter({ createdAt: '2026-01-01T00:00:00Z', id: 'x' }, 'asc')
+    ).toBe(
+      'created_at.gt.2026-01-01T00:00:00Z,and(created_at.eq.2026-01-01T00:00:00Z,id.gt.x)'
+    );
+  });
+});
+
+describe('parseSortOrder', () => {
+  it('defaults when missing or empty and rejects invalid strings', () => {
+    expect(parseSortOrder(null, 'asc')).toBe('asc');
+    expect(parseSortOrder('', 'desc')).toBe('desc');
+    expect(parseSortOrder('ASC', 'desc')).toBe('asc');
+    expect(parseSortOrder('sideways', 'desc')).toBeNull();
   });
 });
 

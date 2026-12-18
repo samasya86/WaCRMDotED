@@ -19,6 +19,7 @@ import {
   normalizeConversation,
 } from '@/lib/inbox/conversations';
 import { serializeConversation } from '@/lib/api/v1/conversations';
+import { findContactByPhone, ContactError } from '@/lib/api/v1/contacts';
 import type { Conversation } from '@/types';
 
 export async function GET(request: Request) {
@@ -27,9 +28,37 @@ export async function GET(request: Request) {
     const { limit, cursor } = parseListParams(request);
     const url = new URL(request.url);
     const status = url.searchParams.get('status');
-    const contactId = url.searchParams.get('contact_id');
+    let contactId = url.searchParams.get('contact_id');
+    const rawPhone = url.searchParams.get('phone');
     if (contactId && !isUuid(contactId)) {
       return fail('bad_request', "'contact_id' must be a contact id (UUID)", 400);
+    }
+    if (
+      status &&
+      status !== 'open' &&
+      status !== 'pending' &&
+      status !== 'closed'
+    ) {
+      return fail(
+        'bad_request',
+        "'status' must be one of: open, pending, closed",
+        400
+      );
+    }
+
+    if (rawPhone !== null && rawPhone.trim() !== '') {
+      const matched = await findContactByPhone(
+        ctx.supabase,
+        ctx.accountId,
+        rawPhone
+      );
+      if (!matched) {
+        return okList([], null);
+      }
+      if (contactId && contactId !== matched.id) {
+        return okList([], null);
+      }
+      contactId = matched.id;
     }
 
     let query = ctx.supabase
@@ -65,6 +94,13 @@ export async function GET(request: Request) {
       nextCursor
     );
   } catch (err) {
+    if (err instanceof ContactError) {
+      return fail(
+        err.status === 400 ? 'bad_request' : 'internal',
+        err.message,
+        err.status
+      );
+    }
     return toApiErrorResponse(err);
   }
 }

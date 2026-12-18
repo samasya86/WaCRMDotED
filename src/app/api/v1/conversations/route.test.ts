@@ -47,4 +47,18 @@ describe('GET /api/v1/conversations', () => {
     expect(res.status).toBe(200);
     expect(mocks.eqCalls).toContainEqual(['contact_id', contactId]);
   });
+
+  it('rejects an invalid status filter with 400 bad_request', async () => {
+    const res = await GET(
+      new Request('https://x.test/api/v1/conversations?status=archived')
+    );
+    expect(res.status).toBe(400);
+  });
+
+  it('rejects an invalid phone filter with 400 bad_request', async () => {
+    const res = await GET(
+      new Request('https://x.test/api/v1/conversations?phone=12')
+    );
+    expect(res.status).toBe(400);
+  });
 });

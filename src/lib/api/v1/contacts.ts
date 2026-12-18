@@ -12,7 +12,11 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { findExistingContact, isUniqueViolation } from '@/lib/contacts/dedupe';
 import { resolveImportTagIds } from '@/lib/contacts/resolve-import-tags';
 import { addContactTagAndDispatch } from '@/lib/contacts/tag-events';
-import { parseInternationalPhone } from '@/lib/whatsapp/phone-utils';
+import {
+  isValidE164,
+  normalizePhone,
+  parseInternationalPhone,
+} from '@/lib/whatsapp/phone-utils';
 import { parseReferral, type ContactReferralSource } from '@/lib/contacts/referral-source';
 
 /** Row select that embeds the contact's tags for serialization. */
@@ -279,6 +283,56 @@ export async function getContactById(
     .maybeSingle();
   if (error || !data) return null;
   return serializeContact(data as Record<string, unknown>);
+}
+
+export interface ApiContactNote {
+  id: string;
+  contact_id: string;
+  note_text: string;
+  created_at: string;
+}
+
+/** Project a `contact_notes` row into the public API shape. */
+export function serializeContactNote(
+  row: Record<string, unknown>
+): ApiContactNote {
+  return {
+    id: row.id as string,
+    contact_id: row.contact_id as string,
+    note_text: row.note_text as string,
+    created_at: row.created_at as string,
+  };
+}
+
+/**
+ * Normalize a WhatsApp phone query parameter (accepts `+` E.164 or
+ * digits-only WhatsApp IDs such as `919876543210`). Throws a 400
+ * `ContactError` when the value does not contain a valid 8-15 digit number.
+ */
+export function normalizeLookupPhone(rawPhone: string): string {
+  const digits = normalizePhone(rawPhone);
+  if (!digits || !isValidE164(digits)) {
+    throw new ContactError(
+      "'phone' must be a valid WhatsApp/E.164 phone number (8-15 digits, e.g. +919876543210 or 919876543210)",
+      400
+    );
+  }
+  return digits;
+}
+
+/**
+ * Look up an existing contact by WhatsApp phone number (normalizing
+ * formatting and trunk-zero variants) and return its serialized public shape.
+ */
+export async function findContactByPhone(
+  db: SupabaseClient,
+  accountId: string,
+  rawPhone: string
+): Promise<ApiContact | null> {
+  const digits = normalizeLookupPhone(rawPhone);
+  const match = await findExistingContact(db, accountId, digits);
+  if (!match) return null;
+  return getContactById(db, accountId, match.id);
 }
 
 export { contactSearchFilter } from '@/lib/contacts/search-filter';

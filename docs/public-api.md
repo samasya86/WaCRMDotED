@@ -48,6 +48,9 @@ it. Grant the minimum.
 | `contacts:read`      | List and read contacts                   |
 | `contacts:write`     | Create and update contacts               |
 | `conversations:read` | List and read conversations              |
+| `conversations:write`| Update conversation status, assignment, and follow-up state |
+| `deals:read`         | List and read leads/deals and pipeline stages |
+| `deals:write`        | Create and update leads/deals, status, stage, and follow-ups |
 | `broadcasts:send`    | Launch broadcast campaigns               |
 | `webhooks:manage`    | Register and manage outbound webhooks    |
 
@@ -180,8 +183,38 @@ send), `template_malformed` (500).
 ### `GET /api/v1/contacts`
 
 List contacts, newest first. Scope: `contacts:read`. Paginated (see
-[Pagination](#pagination)). Optional filters: `?search=` (matches name
-or phone) and `?tag=<tagId>`.
+[Pagination](#pagination)). Optional filters: `?phone=` (normalized
+WhatsApp number match, accepts `+` or digits-only), `?search=` (matches
+name or phone), and `?tag=<tagId>`.
+
+### `GET /api/v1/contacts/lookup`
+
+Look up a customer by WhatsApp number (`?phone=+919876543210` or
+`?phone=919876543210`) or `?wa_user_id=`. Scope: `contacts:read` (plus
+optional `deals:read` and `conversations:read` to hydrate `deals` and
+`conversations`). Returns `{ data: { contact, custom_fields, notes, deals, conversations } }` or `404 not_found`.
+
+### `GET` / `POST /api/v1/contacts/{id}/notes`
+
+List or add follow-up notes on a contact. Scopes: `contacts:read` / `contacts:write`.
+
+### `GET /api/v1/pipelines`
+
+List pipelines and ordered stages (`id`, `name`, `position`, `color`). Scope: `deals:read`.
+
+### `GET` / `POST /api/v1/deals` and `GET` / `PATCH /api/v1/deals/{id}`
+
+List, create, or update leads/deals (`stage_id` or case-insensitive
+`stage_name`, `status`: `open` | `won` | `lost`, `expected_close_date`,
+`value`, `notes`, `append_note`, `followup_note`). Scopes: `deals:read` / `deals:write`.
+
+### `POST /api/v1/leads/followup`
+
+Single-call n8n endpoint to resolve a customer by `phone` (or
+`contact_id` / `deal_id`), update or create their lead/deal (`stage_name`
+or `stage_id`, `status`, `followup_date` / `expected_close_date`), log a
+`followup_note`, add `tags` (`contacts:write`), and/or update
+`conversation_status` (`conversations:write`). Primary scope: `deals:write`.
 
 ```json
 {
@@ -235,17 +268,28 @@ contact in another account returns `404`.
 ### `GET /api/v1/conversations`
 
 List conversations, newest first. Scope: `conversations:read`.
-Paginated. Optional filters: `?status=` (`open` / `pending` / `closed`)
-and `?contact_id=`. Each conversation embeds its contact + tags.
+Paginated. Optional filters: `?status=` (`open` / `pending` / `closed`),
+`?contact_id=`, and `?phone=` (WhatsApp number). Each conversation embeds
+its contact + tags.
 
-### `GET /api/v1/conversations/{id}`
+### `GET` / `PATCH /api/v1/conversations/{id}`
 
-Read one conversation. Scope: `conversations:read`. `404` if it belongs
-to another account.
+Read or update one conversation (`status`, `assigned_agent_id`,
+`ai_autoreply_disabled`, `ai_handoff_summary`). Scopes:
+`conversations:read` / `conversations:write`. `404` if it belongs to
+another account.
+
+### `GET /api/v1/conversations/history`
+
+Fetch a customer's conversation history in chronological order by
+`?phone=`, `?contact_id=`, or `?conversation_id=`. Scope: `messages:read`.
+Supports `?order=asc|desc` (default `asc`), `?limit=` (default `100`,
+max `500`), and `?cursor=`. Returns `{ data: { contact, conversation, messages }, meta: { next_cursor, order } }`.
 
 ### `GET /api/v1/conversations/{id}/messages`
 
-List a conversation's messages, newest first. Scope: `messages:read`.
+List a conversation's messages. Scope: `messages:read`. Supports
+`?order=asc|desc` (default `desc`, newest first).
 Paginated. Each message includes its `direction` (`inbound` /
 `outbound`), `status` (delivery state), `whatsapp_message_id`, and
 `content_*`. The conversation is verified to belong to your account
